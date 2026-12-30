@@ -1,0 +1,11 @@
+project('feather', 'c', version: '0.1.0', license: 'AGPL-3.0-or-later', meson_version: '>=0.56', default_options: ['c_std=gnu11', 'warning_level=2', 'buildtype=release'])
+gles = dependency('glesv2')
+lib = library('feather', 'feather.c', dependencies: gles, version: '0.1.0', install: true)
+install_headers('feather.h')
+import('pkgconfig').generate(lib, description: 'Light frame generation and upscaling on OpenGL ES')
+feather_dep = declare_dependency(link_with: lib, include_directories: '.', dependencies: gles)
+egl = dependency('egl', required: false)
+if egl.found() and not meson.is_subproject()
+  executable('feather-demo', 'demo/demo.c', dependencies: [feather_dep, egl])
+  test('feather', executable('feather-test', 'demo/test.c', dependencies: [feather_dep, egl, meson.get_compiler('c').find_library('m', required: false)]))
+endif
