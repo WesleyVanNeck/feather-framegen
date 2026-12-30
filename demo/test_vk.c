@@ -14,7 +14,7 @@ static int one(struct feather_vk *f, const struct vkpic *a, const struct vkpic *
     return r;
 }
 
-/* GPU ms of one picture of a new pair: four a submission, the least of 100 */
+/* GPU ms of one picture of a new pair: four a submission, the least of 100. How much moves in the pictures changes it: compare on the same ones */
 static double timed(struct feather_vk *f, const struct vkpic *a, const struct vkpic *b, const struct vkpic *o)
 {
     double best = 1e9;

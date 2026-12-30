@@ -9,16 +9,16 @@ It was written for [apklayer](https://github.com/erfanoabdi/apklayer), which run
 
 ## Cost
 
-GPU time on an RTX 5060 Ti, 1280x720 game footage:
+GPU time, 1280x720 game footage, OpenGL ES (measured in apklayer's test program):
 
-| | OpenGL ES | Vulkan |
+| | RTX 5060 Ti | Radeon Vega 8 (integrated) |
 |---|---|---|
-| Frame generation, 1 picture between two frames | 0.19 ms | 0.15 ms |
-| Frame generation, 2 pictures, each | 0.11 ms | not measured |
-| Frame generation, 3 pictures, each | 0.085 ms | not measured |
-| Upscaling to 3840x2160 | about 0.15 ms | not measured |
+| Frame generation, 1 picture between two frames | 0.19 ms | 1.34 ms |
+| Frame generation, 2 pictures, each | 0.11 ms | 0.92 ms |
+| Frame generation, 3 pictures, each | 0.085 ms | 0.79 ms |
+| Upscaling to 3840x2160 | about 0.15 ms | 0.94 ms |
 
-Version 0.1 (about 15 % lighter on the RTX) took 1.32 ms for one picture on a Radeon Vega 8 (integrated) and 0.89 ms for upscaling to 3840x2160; 0.2 was not measured there yet.
+Vulkan costs about the same: the library alone, one picture of a new pair, both timed the same way (OpenGL ES / Vulkan): 0.18 / 0.19 ms on the RTX, 1.04 / 1.02 ms (CSGO) and 1.26 / 1.24 ms (Fallout 4) on the Vega 8.
 
 ## Quality
 
