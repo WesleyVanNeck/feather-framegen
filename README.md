@@ -13,12 +13,12 @@ GPU time, 1280x720 game footage, OpenGL ES (measured in apklayer's test program)
 
 | | RTX 5060 Ti | Radeon Vega 8 (integrated) |
 |---|---|---|
-| Frame generation, 1 picture between two frames | 0.19 ms | 1.34 ms |
-| Frame generation, 2 pictures, each | 0.11 ms | 0.92 ms |
-| Frame generation, 3 pictures, each | 0.085 ms | 0.79 ms |
+| Frame generation, 1 picture between two frames | 0.16 ms | 1.34 ms |
+| Frame generation, 2 pictures, each | 0.10 ms | 0.92 ms |
+| Frame generation, 3 pictures, each | 0.075 ms | 0.79 ms |
 | Upscaling to 3840x2160 | about 0.15 ms | 0.94 ms |
 
-Vulkan costs about the same: the library alone, one picture of a new pair, both timed the same way (OpenGL ES / Vulkan): 0.18 / 0.19 ms on the RTX, 1.04 / 1.02 ms (CSGO) and 1.26 / 1.24 ms (Fallout 4) on the Vega 8.
+The Vega 8 figures are of 0.2.0. Vulkan costs about the same (0.2.0): the library alone, one picture of a new pair, both timed the same way (OpenGL ES / Vulkan): 0.18 / 0.19 ms on the RTX, 1.04 / 1.02 ms (CSGO) and 1.26 / 1.24 ms (Fallout 4) on the Vega 8.
 
 ## Quality
 
@@ -39,7 +39,7 @@ Known weak spots:
 
 A scene cut shows the newer frame, not a mix. A HUD that stands still over a moving picture is recognised and kept still.
 
-Not tested yet: Intel and phone GPUs.
+Phones: the port in [Starling](https://github.com/starling-client/starling) runs the same method on Mali and Adreno. A render pass costs a Mali-G57 about 1 ms however small, so since 0.2.1 a pair takes 7 passes instead of 12, with the same pictures. This library itself is not measured on a phone, and not tested on Intel.
 
 ## Build
 
@@ -98,7 +98,7 @@ feather_vk_upscale(f, cmd, picture, w, h, 1.0f, win_w, win_h, out_big);
 
 ## How it works
 
-Per frame: small Y/Cb/Cr copies at 1/4, 1/8, 1/16 and 1/32 of the size. Per pair: the brightness change, one displacement for the whole picture (a camera turn), a full search at 1/32, refinement at 1/16 and 1/8, a weighted vector median, two least-squares steps for fractions of a pixel, a cut test, and one pass that packs all of it into one texel per 8x8 pixels. Per picture: one pass. Most pixels take three texture reads; where the two frames disagree, the motion of the neighbouring blocks is tried too.
+Per frame: small Y/Cb/Cr copies at 1/4, 1/8, 1/16 and 1/32 of the size. Per pair: the brightness change, one displacement for the whole picture (a camera turn), a full search at 1/32, refinement at 1/16 and 1/8, a weighted vector median, two least-squares steps for fractions of a pixel, a cut test, and one pass that packs all of it into one texel per 8x8 pixels. That is 7 passes: what is one value for the whole picture (the brightness change, the best camera turn, cut or no cut) is found in the vertex shader of the pass that needs it. Per picture: one pass. Most pixels take three texture reads; where the two frames disagree, the motion of the neighbouring blocks is tried too.
 
 ## License
 

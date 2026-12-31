@@ -2,11 +2,12 @@
  * SPDX-License-Identifier: MIT */
 /* For GPUs that have little to spare. Per frame, once: Y, Cb, Cr at 1/4, 1/8,
  * 1/16 and 1/32 of the size. Per pair (prev a, next b), once:
- *   1. the brightness gain (a flash is no motion);
+ *   1. the brightness gain (a flash is no motion) and how far the whole picture turned;
  *   2. at 1/32 a full search, at 1/16 and 1/8 the vectors round the texel, then single steps;
  *   3. a weighted vector median;
- *   4. two least-squares steps on the 1/4 level (a fraction of a pixel);
- *   5. the cut test, then all the picture needs in one texel: vector, static share (a HUD), gain or cut.
+ *   4. the cut test's blocks;
+ *   5. two least-squares steps on the 1/4 level (a fraction of a pixel), and all the picture needs in one texel: vector, static share (a HUD), gain or cut.
+ * Seven passes: what is one value for the whole picture is found in the vertex shader of the pass that needs it (a pass costs a phone's GPU about 1 ms however small).
  * Per picture: one pass, three reads for most pixels (FS_LPIC). The fields are half floats: no encoding, and the picture's one read is filtered. */
 #include "feather.h"
 #include <GLES2/gl2ext.h>
@@ -23,14 +24,14 @@
 #define GL_HALF_FLOAT 0x140B
 #endif
 
-enum { P_DOWN0, P_DOWN1, P_HALF, P_GAIN, P_TURN, P_TURNMIN, P_SEARCH, P_REF, P_LK, P_SMOOTH, P_CUTN, P_CUT, P_PACK0, P_PACK1, P_PIC0, P_PIC1, P_N };  /* 0: 2D sources, 1: external */
+enum { P_DOWN0, P_DOWN1, P_HALF, P_TURN, P_SEARCH, P_REF, P_SMOOTH, P_CUTN, P_PACK0, P_PACK1, P_PIC0, P_PIC1, P_N };  /* 0: 2D sources, 1: external */
 struct rt { GLuint tex, fbo; int w, h; };
 struct feather {
     GLuint p[P_N], vbo, up_ext, up_2d;
     int external;  /* the context reads external textures */
     struct { long long id; struct rt l[4]; int used; } py[3];
     int tick, next;
-    struct rt gk, tn, tc, gl, mv32, mv16, t0, t1, cn, ct;
+    struct rt tn, mv32, mv16, t0, t1, cn;
     struct { long long a, b; struct rt mf; int ok; } c[2];  /* the last two pairs */
 };
 
@@ -81,10 +82,8 @@ static GLuint start(const char *vs, const char *fs)
     return p;
 }
 
-static GLuint start_ext(const char *fs) { return start(VS, fs); }
-
 /* the same shader reading a plain 2D texture: without the external-image extension line, the sampler type changed */
-static GLuint start_2d(const char *fs)
+static GLuint start_2d(const char *vs, const char *fs)
 {
     static const char ext[] = "#extension GL_OES_EGL_image_external : require\n";
     char *t = malloc(strlen(fs) + 1), *q;
@@ -92,7 +91,7 @@ static GLuint start_2d(const char *fs)
     strcpy(t, fs);
     if ((q = strstr(t, ext))) memmove(q, q + sizeof ext - 1, strlen(q + sizeof ext - 1) + 1);
     while ((q = strstr(t, "samplerExternalOES"))) { memcpy(q, "sampler2D", 9); memmove(q + 9, q + 18, strlen(q + 18) + 1); }
-    GLuint p = start(VS, t);
+    GLuint p = start(vs, t);
     free(t);
     return p;
 }
@@ -118,14 +117,16 @@ struct feather *feather_create(void)
     int ma = 0, mi = 0, ext = e && strstr(e, "GL_OES_EGL_image_external") != NULL;
     struct feather *l = v && sscanf(v, "OpenGL ES %d.%d", &ma, &mi) == 2 && ma >= 3 ? calloc(1, sizeof *l) : NULL;
     if (!l) return NULL;
-    if (!target(&l->gk, 1, 1, 1)) { free(l); return NULL; }
+    GLint units = 0;
+    glGetIntegerv(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, &units);  /* OpenGL ES 3.0 has at least 16 */
+    if (units < 2 || !target(&l->tn, 23, 12, 1)) { free(l); return NULL; }
     l->external = ext;
-    static const struct { int p; const char *const *fs; } two[] = { { P_DOWN0, &FS_LDOWN }, { P_PACK0, &FS_LPACK }, { P_PIC0, &FS_LPIC } },
-        one[] = { { P_HALF, &FS_LHALF }, { P_GAIN, &FS_LGAIN }, { P_TURN, &FS_LTURN }, { P_TURNMIN, &FS_LTURNMIN }, { P_SEARCH, &FS_LSEARCH }, { P_REF, &FS_LREF }, { P_LK, &FS_LLK }, { P_SMOOTH, &FS_LSMOOTH }, { P_CUTN, &FS_LCUTN }, { P_CUT, &FS_LCUT } };
-    for (unsigned i = 0; i < sizeof two / sizeof *two; i++) { l->p[two[i].p] = start_2d(*two[i].fs); if (ext) l->p[two[i].p + 1] = start_ext(*two[i].fs); }
-    for (unsigned i = 0; i < sizeof one / sizeof *one; i++) l->p[one[i].p] = start_ext(*one[i].fs);
-    l->up_2d = ma * 10 + mi >= 31 ? start(VS31, FS_FEATHER_UP31) : start_2d(FS_FEATHER_UP);
-    if (ext) l->up_ext = start_ext(FS_FEATHER_UP);
+    static const struct { int p; const char *const *vs, *const *fs; } two[] = { { P_DOWN0, &VS, &FS_LDOWN }, { P_PACK0, &VS_LCUT, &FS_LPACK }, { P_PIC0, &VS, &FS_LPIC } },
+        one[] = { { P_HALF, &VS, &FS_LHALF }, { P_TURN, &VS_LTURN, &FS_LTURN }, { P_SEARCH, &VS_LGLOB, &FS_LSEARCH }, { P_REF, &VS, &FS_LREF }, { P_SMOOTH, &VS, &FS_LSMOOTH }, { P_CUTN, &VS_LGLOB, &FS_LCUTN } };
+    for (unsigned i = 0; i < sizeof two / sizeof *two; i++) { l->p[two[i].p] = start_2d(*two[i].vs, *two[i].fs); if (ext) l->p[two[i].p + 1] = start(*two[i].vs, *two[i].fs); }
+    for (unsigned i = 0; i < sizeof one / sizeof *one; i++) l->p[one[i].p] = start(*one[i].vs, *one[i].fs);
+    l->up_2d = ma * 10 + mi >= 31 ? start(VS31, FS_FEATHER_UP31) : start_2d(VS, FS_FEATHER_UP);
+    if (ext) l->up_ext = start(VS, FS_FEATHER_UP);
     int ok = 1;
     for (int i = 0; i < P_N; i++) if (l->p[i] && !(l->p[i] = built(l->p[i]))) ok = 0;  /* after all were started */
     if (!(l->up_2d = built(l->up_2d)) || (ext && !(l->up_ext = built(l->up_ext)))) ok = 0;
@@ -186,9 +187,9 @@ static int pyramid(struct feather *l, int ext, GLuint src, long long id, const i
 static void match(struct feather *l, int prog, const struct rt *la, const struct rt *lb, const struct rt *cmv, const struct rt *dst)
 {
     GLuint p = begin(l, prog, dst);
-    tex2(p, "la", 0, la); tex2(p, "lb", 1, lb); tex2(p, "gk", 2, &l->gk);
-    if (prog == P_SEARCH) tex2(p, "gl", 3, &l->gl);
-    if (cmv) { tex2(p, "cmv", 3, cmv); size2(p, "cpx", cmv->w, cmv->h); }
+    tex2(p, "la", 0, la); tex2(p, "lb", 1, lb);
+    if (prog == P_SEARCH) tex2(p, "tn", 2, &l->tn);
+    if (cmv) { tex2(p, "cmv", 2, cmv); size2(p, "cpx", cmv->w, cmv->h); }
     tri();
 }
 
@@ -202,24 +203,20 @@ static int field(struct feather *l, int ext, GLuint a, GLuint b, long long ida, 
     int k = l->next;
     l->next ^= 1;
     l->c[k].ok = 0;
-    if (!target(&l->gk, 1, 1, 1) || !target(&l->tn, 46, 24, 1) || !target(&l->tc, 46, 1, 1) || !target(&l->gl, 1, 1, 1) || !target(&l->mv32, w[3], h[3], 1) || !target(&l->mv16, w[2], h[2], 1) || !target(&l->t0, w[1], h[1], 1) || !target(&l->t1, w[1], h[1], 1)
-        || !target(&l->cn, 32, 18, 0) || !target(&l->ct, 1, 1, 1) || !target(&l->c[k].mf, w[1], h[1], 1)) return -1;
+    if (!target(&l->tn, 23, 12, 1) || !target(&l->mv32, w[3], h[3], 1) || !target(&l->mv16, w[2], h[2], 1) || !target(&l->t0, w[1], h[1], 1) || !target(&l->t1, w[1], h[1], 1)
+        || !target(&l->cn, 32, 18, 0) || !target(&l->c[k].mf, w[1], h[1], 1)) return -1;
     int pa = pyramid(l, ext, a, ida, w, h, -1), pb = pa < 0 ? -1 : pyramid(l, ext, b, idb, w, h, pa);
     if (pb < 0) return -1;
     struct rt *la = l->py[pa].l, *lb = l->py[pb].l;
     GLenum tgt = ext ? GL_TEXTURE_EXTERNAL_OES : GL_TEXTURE_2D;
-    GLuint p = begin(l, P_GAIN, &l->gk); tex2(p, "la", 0, &la[3]); tex2(p, "lb", 1, &lb[3]); tri();
-    p = begin(l, P_TURN, &l->tn); tex2(p, "la", 0, &la[3]); tex2(p, "lb", 1, &lb[3]); tex2(p, "gk", 2, &l->gk); size2(p, "lpx", w[3], h[3]); tri();
-    p = begin(l, P_TURNMIN, &l->tc); tex2(p, "cn", 0, &l->tn); glUniform2f(glGetUniformLocation(p, "st"), 0.0f, 1.0f / 24.0f); glUniform1f(glGetUniformLocation(p, "n"), 24.0f); tri();
-    p = begin(l, P_TURNMIN, &l->gl); tex2(p, "cn", 0, &l->tc); glUniform2f(glGetUniformLocation(p, "st"), 1.0f / 46.0f, 0.0f); glUniform1f(glGetUniformLocation(p, "n"), 46.0f); tri();
+    GLuint p = begin(l, P_TURN, &l->tn); tex2(p, "la", 0, &la[3]); tex2(p, "lb", 1, &lb[3]); size2(p, "lpx", w[3], h[3]); tri();
     match(l, P_SEARCH, &la[3], &lb[3], NULL, &l->mv32);
     match(l, P_REF, &la[2], &lb[2], &l->mv32, &l->mv16);
     match(l, P_REF, &la[1], &lb[1], &l->mv16, &l->t0);
-    p = begin(l, P_SMOOTH, &l->t1); tex2(p, "la", 0, &la[1]); tex2(p, "lb", 1, &lb[1]); tex2(p, "mv", 2, &l->t0); tex2(p, "gk", 3, &l->gk); glUniform1f(glGetUniformLocation(p, "sp"), 3.0f); tri();
-    p = begin(l, P_LK, &l->t0); tex2(p, "la", 0, &la[0]); tex2(p, "lb", 1, &lb[0]); tex2(p, "mv", 2, &l->t1); tex2(p, "gk", 3, &l->gk); tri();
-    p = begin(l, P_CUTN, &l->cn); tex2(p, "la", 0, &la[0]); tex2(p, "lb", 1, &lb[0]); tex2(p, "mv", 2, &l->t0); tex2(p, "gv", 3, &l->gl); size2(p, "lpx", w[0], h[0]); tri();
-    p = begin(l, P_CUT, &l->ct); tex2(p, "cn", 0, &l->cn); tex2(p, "gk", 1, &l->gk); tri();
-    p = begin(l, ext ? P_PACK1 : P_PACK0, &l->c[k].mf); tex(p, "texA", 0, tgt, a); tex(p, "texB", 1, tgt, b); tex2(p, "mv", 2, &l->t0); tex2(p, "ct", 3, &l->ct); size2(p, "opx", ow, oh); tri();
+    p = begin(l, P_SMOOTH, &l->t1); tex2(p, "la", 0, &la[1]); tex2(p, "lb", 1, &lb[1]); tex2(p, "mv", 2, &l->t0); glUniform1f(glGetUniformLocation(p, "sp"), 3.0f); tri();
+    p = begin(l, P_CUTN, &l->cn); tex2(p, "la", 0, &la[0]); tex2(p, "lb", 1, &lb[0]); tex2(p, "mv", 2, &l->t1); tex2(p, "tn", 3, &l->tn); size2(p, "lpx", w[0], h[0]); tri();
+    p = begin(l, ext ? P_PACK1 : P_PACK0, &l->c[k].mf); tex(p, "texA", 0, tgt, a); tex(p, "texB", 1, tgt, b); tex2(p, "mv", 2, &l->t1); tex2(p, "cn", 3, &l->cn);
+    tex2(p, "la", 4, &la[0]); tex2(p, "lb", 5, &lb[0]); size2(p, "opx", ow, oh); tri();
     l->c[k].a = ida; l->c[k].b = idb; l->c[k].ok = 1;
     return k;
 }
@@ -244,7 +241,7 @@ int feather_draw(struct feather *l, int ext, GLuint a, GLuint b, long long ida, 
 void feather_trim(struct feather *l)
 {
     if (!l) return;
-    struct rt *r[] = { &l->tn, &l->tc, &l->gl, &l->mv32, &l->mv16, &l->t0, &l->t1, &l->cn, &l->c[0].mf, &l->c[1].mf };
+    struct rt *r[] = { &l->tn, &l->mv32, &l->mv16, &l->t0, &l->t1, &l->cn, &l->c[0].mf, &l->c[1].mf };
     for (unsigned i = 0; i < sizeof r / sizeof *r; i++) rt_drop(r[i]);
     for (int i = 0; i < 3; i++) { l->py[i].id = -1; for (int j = 0; j < 4; j++) rt_drop(&l->py[i].l[j]); }
     l->c[0].ok = l->c[1].ok = 0;
@@ -269,7 +266,6 @@ void feather_destroy(struct feather *l)
 {
     if (!l) return;
     feather_trim(l);
-    rt_drop(&l->gk); rt_drop(&l->ct);
     for (int i = 0; i < P_N; i++) if (l->p[i]) glDeleteProgram(l->p[i]);
     if (l->up_2d) glDeleteProgram(l->up_2d);
     if (l->up_ext) glDeleteProgram(l->up_ext);

@@ -1,4 +1,4 @@
-/* A textured picture that moves 14, 6 pixels between two frames: the generated middle one against the true one, and against a plain blend. A cut: the newer frame. The
+/* A textured picture that moves 14, 6 pixels between two frames: the generated middle one against the true one, and against a plain blend. A fast camera turn. A cut: the newer frame. The
  * upscaler: a flat picture stays flat, nothing leaves the source's range. Exit 77 (skipped) without an OpenGL ES 3 context. SPDX-License-Identifier: MIT */
 #include "gl.h"
 #include "../feather.h"
@@ -21,6 +21,12 @@ int main(void)
     float blend = off(O, M);
     bad += check("a plain blend's error (levels)", blend > 3.0f, blend);
     bad += check("the generated picture's error", made < 1.5f && made < 0.25f * blend, made);
+    picture(B, 200, 0, 1); picture(M, 100, 0, 1);  /* a fast turn of the camera, beyond the block search */
+    GLuint d = gl_texture(W, H, B, NULL);
+    feather_draw(f, 0, a, d, 0, 3, 0.5f, W, H, fbo);
+    glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, O);
+    made = off(O, M);
+    bad += check("a fast turn, error (missed: 35 or more)", made < 5.0f, made);
     picture(B, 0, 0, 2);
     GLuint c = gl_texture(W, H, B, NULL);
     feather_draw(f, 0, b, c, 1, 2, 0.5f, W, H, fbo);

@@ -80,6 +80,11 @@ int main(int argc, char **argv)
     one(f, &a, &b, 0, 1, 0.25f, &o);
     made = off(vk_read(&o), M);
     bad += check("a second picture of the pair, at a quarter, error", made < 2.0f, made);
+    picture(B, 200, 0, 1); picture(M, 100, 0, 1);  /* a fast turn of the camera, beyond the block search */
+    struct vkpic d = vk_picture(W, H, B);
+    one(f, &a, &d, 0, 3, 0.5f, &o);
+    made = off(vk_read(&o), M);
+    bad += check("a fast turn, error (missed: 35 or more)", made < 5.0f, made);
     picture(B, 0, 0, 2);
     struct vkpic c = vk_picture(W, H, B);
     one(f, &b, &c, 1, 2, 0.5f, &o);
@@ -108,8 +113,8 @@ int main(int argc, char **argv)
     bad += check("sizes changed with work queued, error", r == 0 && made < 1.5f, made);
     printf("     %.3f ms a picture of a new pair, %d x %d\n", timed(f, &a, &b, &o), W, H);
     feather_vk_destroy(f);
-    struct vkpic *all[] = { &a, &b, &c, &o, &big };
-    for (int i = 0; i < 5; i++) vk_free(all[i]);
+    struct vkpic *all[] = { &a, &b, &c, &d, &o, &big };
+    for (int i = 0; i < 6; i++) vk_free(all[i]);
     vk_close();
     bad += check("validation messages", vk.errors == 0, (float)vk.errors);
     return bad != 0;

@@ -10,7 +10,7 @@ extern "C" {
 struct feather;
 
 /* Everything runs in the caller's current OpenGL ES 3.0+ context, on the thread it is current on. The calls change GL state and do not put it back: the program, the
- * framebuffer, the viewport, texture units 0 to 3, the array buffer, vertex attribute 0 (of the bound vertex array object), and blending, the depth, stencil, scissor
+ * framebuffer, the viewport, texture units 0 to 5, the array buffer, vertex attribute 0 (of the bound vertex array object), and blending, the depth, stencil, scissor
  * and cull tests off. */
 
 /* NULL: no OpenGL ES 3.0, no renderable half floats (GL_EXT_color_buffer_half_float or _float), or a shader does not build */
