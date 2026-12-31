@@ -102,4 +102,4 @@ Per frame: small Y/Cb/Cr copies at 1/4, 1/8, 1/16 and 1/32 of the size. Per pair
 
 ## License
 
-GNU AGPL v3.0 or later, as apklayer (`LICENSE`). Copyright (C) 2026 apklayer contributors.
+MIT (`LICENSE`). Copyright (C) 2026 apklayer contributors.

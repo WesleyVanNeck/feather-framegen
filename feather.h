@@ -1,5 +1,5 @@
 /* Feather: light frame generation and upscaling on OpenGL ES. Copyright (C) 2026 apklayer contributors.
- * SPDX-License-Identifier: AGPL-3.0-or-later */
+ * SPDX-License-Identifier: MIT */
 #ifndef FEATHER_H
 #define FEATHER_H
 #include <GLES2/gl2.h>

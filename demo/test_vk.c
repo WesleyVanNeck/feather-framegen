@@ -1,5 +1,5 @@
 /* test.c's checks on Vulkan, and more pictures of a pair, a new size with work still queued, the time. Exit 77 (skipped) without a Vulkan 1.3 device. FEATHER_VALIDATE=1: with the
- * validation layer. feather-test-vk a.raw b.raw out.raw W H [t] [W2 H2]: that pair (RGBA bytes) instead, enlarged when W2 H2 are given. SPDX-License-Identifier: AGPL-3.0-or-later */
+ * validation layer. feather-test-vk a.raw b.raw out.raw W H [t] [W2 H2]: that pair (RGBA bytes) instead, enlarged when W2 H2 are given. SPDX-License-Identifier: MIT */
 #include "vk.h"
 #include "../feather_vk.h"
 #include "pictures.h"

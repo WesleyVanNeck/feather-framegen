@@ -1,5 +1,5 @@
 /* A textured picture that moves 14, 6 pixels between two frames: the generated middle one against the true one, and against a plain blend. A cut: the newer frame. The
- * upscaler: a flat picture stays flat, nothing leaves the source's range. Exit 77 (skipped) without an OpenGL ES 3 context. SPDX-License-Identifier: AGPL-3.0-or-later */
+ * upscaler: a flat picture stays flat, nothing leaves the source's range. Exit 77 (skipped) without an OpenGL ES 3 context. SPDX-License-Identifier: MIT */
 #include "gl.h"
 #include "../feather.h"
 #include "pictures.h"

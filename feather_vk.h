@@ -1,5 +1,5 @@
 /* Feather on Vulkan: the same algorithm and shaders as feather.h, recorded into the caller's command buffers. Copyright (C) 2026 apklayer contributors.
- * SPDX-License-Identifier: AGPL-3.0-or-later */
+ * SPDX-License-Identifier: MIT */
 #ifndef FEATHER_VK_H
 #define FEATHER_VK_H
 #include <vulkan/vulkan_core.h>

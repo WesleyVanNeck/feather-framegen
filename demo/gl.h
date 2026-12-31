@@ -1,4 +1,4 @@
-/* A window-less OpenGL ES context and a few texture helpers, for the demo and the test. SPDX-License-Identifier: AGPL-3.0-or-later */
+/* A window-less OpenGL ES context and a few texture helpers, for the demo and the test. SPDX-License-Identifier: MIT */
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>

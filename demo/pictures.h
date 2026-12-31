@@ -1,4 +1,4 @@
-/* The tests' pictures: a texture that can be moved, and the error between two. SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The tests' pictures: a texture that can be moved, and the error between two. SPDX-License-Identifier: MIT */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

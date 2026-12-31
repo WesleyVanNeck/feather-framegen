@@ -1,5 +1,5 @@
 /* Feather: light frame generation and upscaling. Copyright (C) 2026 apklayer contributors.
- * SPDX-License-Identifier: AGPL-3.0-or-later */
+ * SPDX-License-Identifier: MIT */
 /* The upscaler, included by feather.c alone. One pass: the bilinear colour, and from the four texels round the pixel the direction in which the picture changes. Where it does,
  * two more samples a texel to either side along that direction say whether the pixel is on a line's or an edge's bright or dark side, and it moves that way: letters keep their
  * contrast. The green stays inside its four nearest texels and red and blue move with it, so edges do not ring. In flat areas nothing is added: bilinear. Two forms, the same

@@ -1,6 +1,6 @@
 /* Feather on Vulkan (feather_vk.h). The passes, their order and their inputs are feather.c's, which describes the algorithm; the shaders are the same sources (tools/gen-spv.py).
  * One descriptor layout for all: four sampled pictures; one push constant block. Working pictures rest in SHADER_READ_ONLY_OPTIMAL between passes. What a call replaces (a new size)
- * is destroyed when its slot comes round again, so by then the GPU is done with it. Copyright (C) 2026 apklayer contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+ * is destroyed when its slot comes round again, so by then the GPU is done with it. Copyright (C) 2026 apklayer contributors. SPDX-License-Identifier: MIT */
 #include "feather_vk.h"
 #include <stdio.h>
 #include <stdlib.h>

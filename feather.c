@@ -1,5 +1,5 @@
 /* Feather: light frame generation and upscaling on OpenGL ES. Copyright (C) 2026 apklayer contributors.
- * SPDX-License-Identifier: AGPL-3.0-or-later */
+ * SPDX-License-Identifier: MIT */
 /* For GPUs that have little to spare. Per frame, once: Y, Cb, Cr at 1/4, 1/8,
  * 1/16 and 1/32 of the size. Per pair (prev a, next b), once:
  *   1. the brightness gain (a flash is no motion);

@@ -1,4 +1,4 @@
-/* feather-demo a.ppm b.ppm out.ppm [t] [WxH]: the picture at t (default 0.5) between two frames, enlarged to WxH when given. SPDX-License-Identifier: AGPL-3.0-or-later */
+/* feather-demo a.ppm b.ppm out.ppm [t] [WxH]: the picture at t (default 0.5) between two frames, enlarged to WxH when given. SPDX-License-Identifier: MIT */
 #include "gl.h"
 #include "../feather.h"
 

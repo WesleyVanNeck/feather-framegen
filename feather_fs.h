@@ -1,5 +1,5 @@
 /* Feather: light frame generation and upscaling on OpenGL ES. Copyright (C) 2026 apklayer contributors.
- * SPDX-License-Identifier: AGPL-3.0-or-later */
+ * SPDX-License-Identifier: MIT */
 /* The GLSL ES 1.00 sources of the motion engine, included by feather.c alone, which describes the algorithm and runs the passes. */
 #ifndef FEATHER_FS_H
 #define FEATHER_FS_H

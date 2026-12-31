@@ -1,4 +1,4 @@
-/* The least Vulkan the demo and the test need: a device, pictures in host memory's order, one command buffer at a time. SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The least Vulkan the demo and the test need: a device, pictures in host memory's order, one command buffer at a time. SPDX-License-Identifier: MIT */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

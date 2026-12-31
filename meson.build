@@ -1,4 +1,4 @@
-project('feather', 'c', version: '0.2.0', license: 'AGPL-3.0-or-later', meson_version: '>=0.56', default_options: ['c_std=gnu11', 'warning_level=2', 'buildtype=release'])
+project('feather', 'c', version: '0.2.0', license: 'MIT', meson_version: '>=0.56', default_options: ['c_std=gnu11', 'warning_level=2', 'buildtype=release'])
 pkg = import('pkgconfig')
 gles = dependency('glesv2', required: get_option('gles'))
 vkh = dependency('vulkan', required: get_option('vulkan'))
