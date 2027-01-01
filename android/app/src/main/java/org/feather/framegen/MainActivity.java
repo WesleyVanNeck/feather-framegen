@@ -190,7 +190,7 @@ public class MainActivity extends Activity {
 
     /** How games run. */
     private void method() {
-        String[] n = { "Feather's helper\nLowers the resolution; pair once", "Shizuku\nLowers the resolution; needs the Shizuku app", "Screen capture\nOnly adds frames; no adb" };
+        String[] n = { "Feather's helper\nLowers the resolution; pair once", "Shizuku\nLowers the resolution; needs the Shizuku app", "Screen capture\nOnly adds frames; no adb", "Root\nLowers the resolution; Magisk, KernelSU or APatch" };
         new AlertDialog.Builder(this).setTitle("How games run").setSingleChoiceItems(n, Prefs.method(), (d, i) -> { Prefs.method(i); d.dismiss(); state(); pick(picked); }).show();
     }
 
@@ -204,7 +204,13 @@ public class MainActivity extends Activity {
             if (!ready) {
                 say("Once: turn on Wireless debugging in Android's developer options (Android 11 or newer, Wi-Fi on), press Pair, and type the code in Feather's notification.\n\nAfter a restart of the phone: turn on Wireless debugging again and press Start helper.");
                 button("Pair", this::pair);
-                button("Start helper", () -> Helper.get(this, (g, e) -> { if (isFinishing()) return; if (e != null) alert(e); state(); }));
+                button("Start helper", this::helper);
+            }
+        } else if (m == Prefs.ROOT) {
+            ready = Helper.running() || Prefs.rooted();
+            if (!ready) {
+                say("Once: allow Feather in the app that manages root, then press Use root.\n\n• Magisk 31.1 or newer: Superuser, then +\n• Older Magisk: it asks when you press Use root\n• KernelSU and APatch: the list of apps\n\nNothing to do after a restart of the phone.");
+                button("Use root", this::helper);
             }
         } else if (m == Prefs.SHIZUKU) {
             ready = Helper.shizukuReady();
@@ -215,9 +221,11 @@ public class MainActivity extends Activity {
             if (!ready) button("Turn on Feather overlay", () -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         }
         setup.setVisibility(setup.getChildCount() > 0 ? View.VISIBLE : View.GONE);
-        chip.setText((m == Prefs.HELPER ? "Helper" : m == Prefs.SHIZUKU ? "Shizuku" : "Capture") + (ready ? " ready" : " not set up"));
+        chip.setText((m == Prefs.HELPER ? "Helper" : m == Prefs.ROOT ? "Root" : m == Prefs.SHIZUKU ? "Shizuku" : "Capture") + (ready ? " ready" : " not set up"));
         chip.setTextColor(ready ? Settings.ACCENT : 0xFFFFC46B);
     }
+
+    private void helper() { Helper.get(this, (g, e) -> { if (isFinishing()) return; if (e != null) alert(e); state(); }); }
 
     private void alert(String s) { new AlertDialog.Builder(this).setMessage(s).setPositiveButton(android.R.string.ok, null).show(); }
 

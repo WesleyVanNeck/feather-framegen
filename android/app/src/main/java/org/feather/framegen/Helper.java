@@ -13,7 +13,7 @@ import android.util.Log;
 import io.github.muntashirakon.adb.AdbPairingRequiredException;
 import rikka.shizuku.Shizuku;
 
-/** Gets the game service: Feather's own helper, started over wireless debugging, or Shizuku's. */
+/** Gets the game service: Feather's own helper, started with root or over wireless debugging, or Shizuku's. */
 final class Helper {
     interface Got { void game(IGame g, String error); }  // on the main thread; one of the two is null
 
@@ -43,7 +43,7 @@ final class Helper {
         Context app = c.getApplicationContext();
         new Thread(() -> {
             String error = null;
-            try { if (!await(running() ? 0 : 1200)) error = start(app); }  // one that runs already comes by itself within a second
+            try { if (!await(running() ? 0 : 1200)) error = Prefs.method() == Prefs.ROOT ? root(app) : start(app); }  // one that runs already comes by itself within a second
             catch (AdbPairingRequiredException e) { error = "This phone does not know Feather yet: pair it on Feather's first page."; }
             catch (Throwable e) { Log.w("feather", "adb", e); error = "Wireless debugging did not answer. Turn it on in the developer options, with Wi-Fi on, and try again.\n(" + e + ")"; }
             String why = error;
@@ -73,9 +73,20 @@ final class Helper {
         return ok ? null : "The helper did not start. " + out;
     }
 
-    /** setsid: it outlives the adb connection. */
+    /** Starts the helper with root: null, or what went wrong. */
+    private static String root(Context c) throws Exception {
+        String out;
+        try { out = Root.run(Root.asShell(command(c))); }
+        catch (java.io.IOException e) { Prefs.rooted(false); return "No su was found. " + Root.HOW; }  // KernelSU and APatch hide it from apps that are not allowed
+        if (out == null) { Prefs.rooted(false); return "Feather did not get root. " + Root.HOW; }
+        boolean ok = await(10000);
+        Prefs.rooted(ok);
+        return ok ? null : "The helper did not start. " + out;
+    }
+
+    /** setsid: it outlives the adb connection, or su. rm: another user's log cannot be written. */
     static String command(Context c) {
-        return "CLASSPATH='" + c.getApplicationInfo().sourceDir + "' setsid app_process /system/bin --nice-name=feather_helper " + HelperMain.class.getName() + " " + android.os.Process.myUid() + " " + BuildConfig.VERSION_CODE
+        return "rm -f /data/local/tmp/feather.log; CLASSPATH='" + c.getApplicationInfo().sourceDir + "' setsid app_process /system/bin --nice-name=feather_helper " + HelperMain.class.getName() + " " + android.os.Process.myUid() + " " + BuildConfig.VERSION_CODE
             + " </dev/null >/data/local/tmp/feather.log 2>&1 & sleep 1";
     }
 

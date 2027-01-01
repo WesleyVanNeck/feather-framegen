@@ -5,15 +5,20 @@ import android.content.SharedPreferences;
 
 /** The settings: the app's, and each game's own where it has any. */
 final class Prefs {
-    static final int HELPER = 0, SHIZUKU = 1, CAPTURE = 2;                       // method
+    static final int HELPER = 0, SHIZUKU = 1, CAPTURE = 2, ROOT = 3;             // method
     static final int[] LINES = { 0, 1440, 1080, 900, 720, 540, 480, 360 };       // resolution: the short side, 0 is the screen's own
     static final int[] MULTS = { 1, 2, 3, 4, 0 };                                // Engine.config
     static final String[] MULT_NAMES = { "Off", "×2", "×3", "×4", "Max" };
     static final int[] LIMITS = { 0, 30, 40, 45, 60 };
 
     private static SharedPreferences p() { return App.context.getSharedPreferences("feather", Context.MODE_PRIVATE); }
-    static int method() { return p().getInt("method", HELPER); }
+    /** Until one is chosen: root, on a phone that shows a su. */
+    static int method() { return p().getInt("method", Root.found() ? ROOT : HELPER); }
     static void method(int v) { p().edit().putInt("method", v).apply(); }
+
+    /** Root worked the last time. */
+    static boolean rooted() { return p().getBoolean("rooted", false); }
+    static void rooted(boolean v) { p().edit().putBoolean("rooted", v).apply(); }
 
     /** game: its package, or null for the default of all games */
     static int get(String game, String key, int def) { int d = p().getInt(key, def); return game == null ? d : p().getInt(key + "/" + game, d); }

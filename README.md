@@ -53,27 +53,32 @@ Or copy `feather.c`, `feather.h`, `feather_fs.h` and `feather_up_fs.h` into your
 
 ## The apps
 
-Feather as an app of its own, without root: a game runs at a lower resolution, and Feather enlarges it and adds frames.
+Feather as an app of its own, root not needed: a game runs at a lower resolution, and Feather enlarges it and adds frames.
 
 ### Android
 
 The APK is on the [releases page](https://github.com/WesleyVanNeck/feather-framegen/releases).
 
-`android/`, an APK. Pick a game, a resolution and a multiplier, and press Start. A floating icon over the game opens a panel to change them while it runs. Three ways to run a game:
+`android/`, an APK. Pick a game, a resolution and a multiplier, and press Start. A floating icon over the game opens a panel to change them while it runs. Four ways to run a game:
 
 | | Lowers the game's resolution | Needs |
 |---|---|---|
-| Feather's helper (default) | yes | wireless debugging (Android 11), paired once |
+| Root (default where a `su` is found) | yes | Magisk, KernelSU or APatch, and Feather allowed there once |
+| Feather's helper (default without root) | yes | wireless debugging (Android 11), paired once |
 | Shizuku | yes | the Shizuku app |
 | Screen capture | no, only adds frames | Android 14 and Feather's overlay (an accessibility service, for touches to reach the game) |
 
-With the first two the game runs on a virtual display of the chosen size, opened by a small process of adb's shell user; Feather shows it enlarged and passes on touches, keys and game controllers. The helper stays until the phone restarts, also with wireless debugging off again; after a restart turn wireless debugging on and press Start helper. A computer can start it too: open Feather, then
+With the first three the game runs on a virtual display of the chosen size, opened by a small process of adb's shell user; Feather shows it enlarged and passes on touches, keys and game controllers. Without root, the helper stays until the phone restarts, also with wireless debugging off again; after a restart turn wireless debugging on and press Start helper.
+
+With root there is nothing to do after a restart: Start also starts the helper, which gives root up and runs as the shell user (as root only where `su` cannot change to that user). To allow Feather: in Magisk 31.1 or newer, Superuser, then +; older Magisk asks by itself; in KernelSU and APatch, the list of apps. These two hide `su` from apps that are not allowed, so choose Root yourself with the button at the top of Feather.
+
+Without root, a computer can start the helper too: open Feather, then
 
 ```sh
-adb shell 'P=org.feather.framegen; CLASSPATH=$(pm path $P | head -1 | cut -d: -f2) setsid app_process /system/bin --nice-name=feather_helper $P.HelperMain $(pm list packages -U $P | sed "s/.*uid://") 1 </dev/null >/dev/null 2>&1 & sleep 1'
+adb shell 'P=org.feather.framegen; CLASSPATH=$(pm path $P | head -1 | cut -d: -f2) setsid app_process /system/bin --nice-name=feather_helper $P.HelperMain $(pm list packages -U $P | sed "s/.*uid://") 2 </dev/null >/dev/null 2>&1 & sleep 1'
 ```
 
-Tested in the Android 15 emulator only, not yet on a phone. A game may refuse a virtual display, and one that sets its own fixed render size gets no faster. Protected pictures (`FLAG_SECURE`) stay black.
+Tested in the Android 15 emulator only, not yet on a phone; root with Magisk 31.1 and 30.7, not with KernelSU or APatch. A game may refuse a virtual display, and one that sets its own fixed render size gets no faster. Protected pictures (`FLAG_SECURE`) stay black.
 
 Build: the Android SDK with NDK 29.0.14206865 and CMake 4.1.2, then `cd android && ./gradlew assembleRelease`. It is signed with the debug key; `-Pfeather.key=FILE` signs with your own (see `app/build.gradle`). It contains [libadb-android](https://github.com/MuntashirAkon/libadb-android) (Apache-2.0, with a dependency under the LGPL), Conscrypt, Bouncy Castle and the Shizuku API; their licenses are in the APK, and in `android/app/src/main/assets/licenses`.
 

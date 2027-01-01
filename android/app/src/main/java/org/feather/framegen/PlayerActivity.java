@@ -99,7 +99,7 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback, 
     private void on(boolean on) { call(g -> g.visible(on)); }
 
     private interface Call { void to(IGame g) throws RemoteException; }
-    private void call(Call c) { IGame g = helper; if (g != null && !calls.isShutdown()) calls.execute(() -> { try { c.to(g); } catch (RemoteException e) { runOnUiThread(() -> fail("The helper stopped. Start it again on Feather's first page.")); } }); }
+    private void call(Call c) { IGame g = helper; if (g != null && !calls.isShutdown()) calls.execute(() -> { try { c.to(g); } catch (RemoteException e) { runOnUiThread(() -> fail(Prefs.method() == Prefs.ROOT ? "The helper stopped. Press Start again." : "The helper stopped. Start it again on Feather's first page.")); } }); }
 
     private int dpi() { return Math.max(72, Math.round(getResources().getConfiguration().densityDpi * (float) Math.min(vw, vh) / Math.min(view.getWidth(), view.getHeight()))); }
 

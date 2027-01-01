@@ -13,7 +13,7 @@ import android.os.Looper;
 import java.io.File;
 import java.lang.reflect.Method;
 
-/** Feather's own helper: a process of the shell user, started over wireless debugging with app_process. It stays until the phone restarts, and gives itself to the app each time
+/** Feather's own helper: a process of the shell user, started with app_process, with root or over wireless debugging. It stays until the phone restarts, and gives itself to the app each time
  *  the app starts. Arguments: the app's uid, its version. */
 @SuppressLint({ "PrivateApi", "BlockedPrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi" })
 public final class HelperMain {

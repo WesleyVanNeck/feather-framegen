@@ -4,7 +4,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 
-/** The part that runs as Android's shell user, started over wireless debugging or by Shizuku. */
+/** The part that runs as Android's shell user, started with root, over wireless debugging or by Shizuku. */
 interface IGame {
     void destroy() = 16777114;  // Shizuku's number for it
     /** Opens a display of w x h on the surface and starts the app on it; returns the display's id. */
