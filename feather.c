@@ -28,6 +28,7 @@ enum { P_DOWN0, P_DOWN1, P_HALF, P_TURN, P_SEARCH, P_REF, P_SMOOTH, P_CUTN, P_PA
 struct rt { GLuint tex, fbo; int w, h; };
 struct feather {
     GLuint p[P_N], vbo, up_ext, up_2d;
+    int flip;      /* feather_flip */
     int external;  /* the context reads external textures */
     struct { long long id; struct rt l[4]; int used; } py[3];
     int tick, next;
@@ -63,7 +64,9 @@ static int target(struct rt *r, int w, int h, int half)
 }
 
 static const char *VS = "attribute vec2 p; varying vec2 uv; void main() { uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }";
-static const char *VS31 = "#version 310 es\nin vec2 p; out vec2 uv; void main() { uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }";
+/* the upscaler's: flip is 1, or -1 to turn the picture upside down (feather_flip) */
+static const char *VSUP = "attribute vec2 p; varying vec2 uv; uniform float flip; void main() { uv = vec2(p.x, p.y * flip) * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }";
+static const char *VSUP31 = "#version 310 es\nin vec2 p; out vec2 uv; uniform float flip; void main() { uv = vec2(p.x, p.y * flip) * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }";
 
 /* a program whose build is only started: a driver with compiler threads builds what was started side by side as long as nobody asks for a result */
 static GLuint start(const char *vs, const char *fs)
@@ -125,8 +128,8 @@ struct feather *feather_create(void)
         one[] = { { P_HALF, &VS, &FS_LHALF }, { P_TURN, &VS_LTURN, &FS_LTURN }, { P_SEARCH, &VS_LGLOB, &FS_LSEARCH }, { P_REF, &VS, &FS_LREF }, { P_SMOOTH, &VS, &FS_LSMOOTH }, { P_CUTN, &VS_LGLOB, &FS_LCUTN } };
     for (unsigned i = 0; i < sizeof two / sizeof *two; i++) { l->p[two[i].p] = start_2d(*two[i].vs, *two[i].fs); if (ext) l->p[two[i].p + 1] = start(*two[i].vs, *two[i].fs); }
     for (unsigned i = 0; i < sizeof one / sizeof *one; i++) l->p[one[i].p] = start(*one[i].vs, *one[i].fs);
-    l->up_2d = ma * 10 + mi >= 31 ? start(VS31, FS_FEATHER_UP31) : start_2d(VS, FS_FEATHER_UP);
-    if (ext) l->up_ext = start(VS, FS_FEATHER_UP);
+    l->up_2d = ma * 10 + mi >= 31 ? start(VSUP31, FS_FEATHER_UP31) : start_2d(VSUP, FS_FEATHER_UP);
+    if (ext) l->up_ext = start(VSUP, FS_FEATHER_UP);
     int ok = 1;
     for (int i = 0; i < P_N; i++) if (l->p[i] && !(l->p[i] = built(l->p[i]))) ok = 0;  /* after all were started */
     if (!(l->up_2d = built(l->up_2d)) || (ext && !(l->up_ext = built(l->up_ext)))) ok = 0;
@@ -258,9 +261,12 @@ int feather_upscale(struct feather *l, int ext, GLuint src, int sw, int sh, floa
     tex(p, "tex", 0, ext ? GL_TEXTURE_EXTERNAL_OES : GL_TEXTURE_2D, src);
     glUniform2f(glGetUniformLocation(p, "src"), (float)sw, (float)sh);
     glUniform1f(glGetUniformLocation(p, "sharp"), 1.0f + (sharpness < 0 ? 0 : sharpness > 1 ? 1 : sharpness));
+    glUniform1f(glGetUniformLocation(p, "flip"), l->flip ? -1.0f : 1.0f);
     tri();
     return 0;
 }
+
+void feather_flip(struct feather *l, int on) { if (l) l->flip = on; }
 
 void feather_destroy(struct feather *l)
 {

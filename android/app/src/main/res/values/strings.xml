@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Feather</string>
+    <string name="overlay_name">Feather overlay</string>
+    <string name="overlay_about">Lets Feather draw its pictures over a game in screen capture mode, with touches going on to the game. Feather asks for no window content and reads nothing.</string>
+</resources>

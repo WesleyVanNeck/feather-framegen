@@ -24,6 +24,9 @@ int feather_draw(struct feather *f, int ext, GLuint a, GLuint b, long long ida, 
 /* src (sw x sh, as above) enlarged into fbo (w x h). sharpness: 0 (bilinear) to 1 */
 int feather_upscale(struct feather *f, int ext, GLuint src, int sw, int sh, float sharpness, int w, int h, GLuint fbo);
 
+/* on: feather_upscale draws upside down, for pictures whose first row is the top one (Android's hardware buffers) going to a window. Off at first */
+void feather_flip(struct feather *f, int on);
+
 void feather_trim(struct feather *f);     /* its textures go back until the next draw; the programs stay */
 void feather_destroy(struct feather *f);  /* all of it, the context current */
 

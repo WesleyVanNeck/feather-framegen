@@ -51,6 +51,51 @@ meson setup build && ninja -C build && meson test -C build
 
 Or copy `feather.c`, `feather.h`, `feather_fs.h` and `feather_up_fs.h` into your project and link `-lGLESv2`; for Vulkan `feather_vk.c`, `feather_vk.h` and `feather_spv.h` (no library to link). After a change to a shader run `tools/gen-spv.py` (needs `glslangValidator`).
 
+## The apps
+
+Feather as an app of its own, without root: a game runs at a lower resolution, and Feather enlarges it and adds frames.
+
+### Android
+
+The APK is on the [releases page](https://github.com/WesleyVanNeck/feather-framegen/releases).
+
+`android/`, an APK. Pick a game, a resolution and a multiplier, and press Start. A floating icon over the game opens a panel to change them while it runs. Three ways to run a game:
+
+| | Lowers the game's resolution | Needs |
+|---|---|---|
+| Feather's helper (default) | yes | wireless debugging (Android 11), paired once |
+| Shizuku | yes | the Shizuku app |
+| Screen capture | no, only adds frames | Android 14 and Feather's overlay (an accessibility service, for touches to reach the game) |
+
+With the first two the game runs on a virtual display of the chosen size, opened by a small process of adb's shell user; Feather shows it enlarged and passes on touches, keys and game controllers. The helper stays until the phone restarts, also with wireless debugging off again; after a restart turn wireless debugging on and press Start helper. A computer can start it too: open Feather, then
+
+```sh
+adb shell 'P=org.feather.framegen; CLASSPATH=$(pm path $P | head -1 | cut -d: -f2) setsid app_process /system/bin --nice-name=feather_helper $P.HelperMain $(pm list packages -U $P | sed "s/.*uid://") 1 </dev/null >/dev/null 2>&1 & sleep 1'
+```
+
+Tested in the Android 15 emulator only, not yet on a phone. A game may refuse a virtual display, and one that sets its own fixed render size gets no faster. Protected pictures (`FLAG_SECURE`) stay black.
+
+Build: the Android SDK with NDK 29.0.14206865 and CMake 4.1.2, then `cd android && ./gradlew assembleRelease`. It is signed with the debug key; `-Pfeather.key=FILE` signs with your own (see `app/build.gradle`). It contains [libadb-android](https://github.com/MuntashirAkon/libadb-android) (Apache-2.0, with a dependency under the LGPL), Conscrypt, Bouncy Castle and the Shizuku API; their licenses are in the APK, and in `android/app/src/main/assets/licenses`.
+
+### Linux
+
+`linux/`: a Vulkan layer that adds frames in the game itself, the command `feather-framegen`, and a window (`feather-framegen` without a command).
+
+```sh
+meson setup build -Dapp=true --prefix=$HOME/.local && ninja -C build install
+feather-framegen --mult 2 vkcube               # twice the frames
+feather-framegen --mult 2 --res 720p game      # and on a 720p screen, shown enlarged
+feather-framegen --mult 2 %command%            # in Steam's launch options
+```
+
+Fedora Rawhide: the releases page has RPMs (`sudo dnf install ./feather-framegen-0*.x86_64.rpm`), built from `packaging/feather-framegen.spec`.
+
+- Frame generation: 64-bit Vulkan games, so also Windows games through Proton (DXVK, VKD3D). Not OpenGL, not HDR, and the GPU needs Vulkan 1.3. The game must run below the screen's rate for frames to fit in between; `--limit` holds it there.
+- `--res` works for any X11 game: it runs in a full-screen Xwayland of that size, with a small window manager (`feather-wm`). It needs a Wayland desktop, and the desktop does the enlarging, not Feather's upscaler.
+- A Flatpak game, or one that hands over to a program that runs already (Steam's own shortcuts), does not get the layer from the window: use the launch options.
+
+Tested with `vkcube` on Mesa's software driver under a 60 Hz virtual KWin. Not yet with a game, and not timed on a real GPU and screen.
+
 ## Try it on two pictures
 
 ```sh
@@ -92,6 +137,7 @@ feather_vk_upscale(f, cmd, picture, w, h, 1.0f, win_w, win_h, out_big);
 
 - Give each frame a number of its own. The motion of a pair is estimated once, however many pictures you draw from it.
 - OpenGL ES: pass 1 as the second argument for external textures (`GL_TEXTURE_EXTERNAL_OES`: dmabufs, video frames).
+- OpenGL ES: `feather_flip(f, 1)` makes `feather_upscale` draw upside down, for Android's hardware buffers, whose first row is the top one.
 - The calls change GL (or command buffer) state and do not put it back; `feather.h` and `feather_vk.h` list what.
 - To show a picture between two frames you must have the second one, so frame generation adds about one frame of latency.
 - Pacing is up to you: Feather draws pictures, it does not decide when they are shown.

@@ -1,2 +1,3 @@
 option('gles', type: 'feature', value: 'auto', description: 'the OpenGL ES library, libfeather')
 option('vulkan', type: 'feature', value: 'auto', description: 'the Vulkan library, libfeather-vk')
+option('app', type: 'boolean', value: false, description: 'the Linux app: the Vulkan layer, the feather-framegen command and its window')

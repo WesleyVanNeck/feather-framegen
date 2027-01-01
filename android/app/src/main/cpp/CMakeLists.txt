@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22)
+project(feather_app C)
+set(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../..)
+add_library(feather_app SHARED engine.c ${ROOT}/feather.c)
+target_include_directories(feather_app PRIVATE ${ROOT} ${ROOT}/common)
+target_compile_options(feather_app PRIVATE -std=gnu11 -Wall -Wextra -O2)
+target_link_libraries(feather_app android mediandk nativewindow EGL GLESv3 log m)

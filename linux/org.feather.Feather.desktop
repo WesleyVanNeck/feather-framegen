@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Feather
+Comment=Frame generation and lower resolutions for games
+Exec=feather-framegen
+Icon=org.feather.Feather
+Categories=Game;Utility;
+StartupNotify=true
