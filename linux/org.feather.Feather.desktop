@@ -6,3 +6,12 @@ Exec=feather-framegen
 Icon=org.feather.Feather
 Categories=Game;Utility;
 StartupNotify=true
+Actions=on;off;
+
+[Desktop Action on]
+Name=Turn on for every game
+Exec=feather-framegen --global on
+
+[Desktop Action off]
+Name=Turn off for every game
+Exec=feather-framegen --global off

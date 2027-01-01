@@ -90,9 +90,15 @@ feather-framegen --mult 2 %command%            # in Steam's launch options
 
 Fedora Rawhide: the releases page has RPMs (`sudo dnf install ./feather-framegen-0*.x86_64.rpm`), built from `packaging/feather-framegen.spec`.
 
+The window has a switch for each app, and one for every game:
+
+- **An app from the menu**: Feather goes in front of its menu entry (a copy in `~/.local/share/applications`, or a change in the one you have there; off again puts it back), with its resolution, frames and limit.
+- **A Steam game**, or **every game**: a Vulkan layer for your user, `~/.local/share/vulkan/implicit_layer.d/feather_desktop.json`, there only while one of these is on. It is then loaded into every 64-bit Vulkan program you start, and stays idle in those that are not meant. "Every game" leaves out the desktop, browsers and video players, and the window lists the programs it is in, to leave out others. Also: `feather-framegen --global on` and `off`. A lower resolution is per app only.
+- Online games with anti-cheat may object to a layer inside them: leave them out.
+
 - Frame generation: 64-bit Vulkan games, so also Windows games through Proton (DXVK, VKD3D). Not OpenGL, not HDR, and the GPU needs Vulkan 1.3. The game must run below the screen's rate for frames to fit in between; `--limit` holds it there.
 - `--res` works for any X11 game: it runs in a full-screen Xwayland of that size, with a small window manager (`feather-wm`). It needs a Wayland desktop, and the desktop does the enlarging, not Feather's upscaler.
-- A Flatpak game, or one that hands over to a program that runs already (Steam's own shortcuts), does not get the layer from the window: use the launch options.
+- Flatpak apps are closed off from the layer. An app that hands over to one that runs already gets nothing from its own switch.
 
 Tested with `vkcube` on Mesa's software driver under a 60 Hz virtual KWin. Not yet with a game, and not timed on a real GPU and screen.
 

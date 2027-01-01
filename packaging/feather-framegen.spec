@@ -1,5 +1,5 @@
 Name:           feather-framegen
-Version:        0.3.0
+Version:        0.4.0
 Release:        1%{?dist}
 Summary:        Frame generation and lower resolutions for games
 License:        MIT
@@ -84,5 +84,8 @@ export LIBGL_ALWAYS_SOFTWARE=1 EGL_PLATFORM=surfaceless
 %{_libdir}/pkgconfig/feather-vk.pc
 
 %changelog
+* Fri Jan 01 2027 Feather contributors <noreply@github.com> - 0.4.0-1
+- Switches for single apps, Steam games and every Vulkan game
+
 * Fri Jan 01 2027 Feather contributors <noreply@github.com> - 0.3.0-1
 - First package

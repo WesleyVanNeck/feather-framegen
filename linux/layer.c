@@ -13,7 +13,7 @@
 #include "feather_vk.h"
 #include "pace.h"
 
-#define LOG(...) do { fprintf(stderr, "[feather] " __VA_ARGS__); fputc('\n', stderr); } while (0)
+#define LOG(...) do { if (getenv("FEATHER") || getenv("FEATHER_LOG")) { fprintf(stderr, "[feather] " __VA_ARGS__); fputc('\n', stderr); } } while (0)
 enum { IMAGES = 16, HELD = 4, AHEAD = 2 };  /* pictures of a swapchain; kept by the thread; frames given to the GPU and not finished */
 
 #define DEVICE_FUNCS(X) X(DestroyDevice) X(GetDeviceQueue) X(DeviceWaitIdle) X(QueueWaitIdle) X(QueueSubmit) X(CreateSwapchainKHR) X(DestroySwapchainKHR) X(GetSwapchainImagesKHR) \
@@ -22,7 +22,7 @@ enum { IMAGES = 16, HELD = 4, AHEAD = 2 };  /* pictures of a swapchain; kept by 
     X(DestroySemaphore) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences)
 #define OPTIONAL_FUNCS(X) X(QueueSubmit2) X(QueueSubmit2KHR) X(QueueBindSparse) X(AcquireNextImage2KHR) X(ReleaseSwapchainImagesEXT) X(WaitForPresentKHR)
 
-struct inst { VkInstance h; PFN_vkGetInstanceProcAddr gipa; PFN_vkDestroyInstance destroy; struct inst *next; };
+struct inst { VkInstance h; int on;  /* 0: this program goes without Feather */ PFN_vkGetInstanceProcAddr gipa; PFN_vkDestroyInstance destroy; struct inst *next; };
 struct dev {
     VkDevice h; VkPhysicalDevice phys; struct inst *in;
     PFN_vkGetDeviceProcAddr gdpa;
@@ -78,33 +78,98 @@ static struct sc *sc_of(VkSwapchainKHR h) { pthread_mutex_lock(&lists); struct s
 
 static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
 
-/* The settings: FEATHER_MULT (1: off, 2, 3, 4, 0: a picture every refresh) and FEATHER_LIMIT (the game's frames a second, 0: no limit), and lines "mult=N" and "limit=N" in the
- * file FEATHER_CONF, that may change while the game runs. */
-static void settings(struct sc *s, double t)
+/* Whether this program gets Feather, and how. A command line says so itself: FEATHER_MULT (1: off, 2, 3, 4, 0: a picture every refresh) and FEATHER_LIMIT (the game's frames a
+ * second, 0: no limit). Otherwise the window's file, ~/.config/feather/layer.conf, that may change while the game runs: lines "ON MULT LIMIT KEY", KEY being exe:NAME, steam:NUMBER,
+ * the FEATHER_APP that the window or menu started it with, or * for every program. The first of these that is there counts. */
+struct choice { int on, mult, limit; };
+static char exe[256], steam[64], label[256], chosen[256];
+static int desktop;  /* a part of the desktop, a browser, a video player: "*" is not for it */
+static pthread_once_t once = PTHREAD_ONCE_INIT;
+static const VkApplicationInfo *who;
+
+static void find_out(void)
 {
-    char line[64];
-    const char *path = getenv("FEATHER_CONF");
-    struct stat st;
-    if (!path || t - s->looked < 0.5) return;
-    s->looked = t;
-    if (stat(path, &st) != 0 || (st.st_mtim.tv_sec == s->conf.tv_sec && st.st_mtim.tv_nsec == s->conf.tv_nsec)) return;
-    s->conf = st.st_mtim;
-    FILE *f = fopen(path, "r");
-    if (!f) return;
-    int v;
-    while (fgets(line, sizeof line, f)) {
-        if (sscanf(line, "mult=%d", &v) == 1 && v >= 0 && v <= 8) s->mult = v;
-        if (sscanf(line, "limit=%d", &v) == 1 && v >= 0 && v <= 1000) s->limit = v;
-    }
-    fclose(f);
+    static const char *const not_games[] = { "kwin_wayland", "kwin_x11", "plasmashell", "krunner", "gnome-shell", "mutter", "gamescope", "gamescope-wl", "Xwayland", "sway", "Hyprland", "niri", "labwc", "wayfire",
+        "river", "weston", "cosmic-comp", "quickshell", "steam", "steamwebhelper", "chrome", "chromium", "chromium-browser", "brave", "msedge", "vivaldi-bin", "opera", "firefox", "firefox-bin", "firefox-esr",
+        "librewolf", "thunderbird", "electron", "code", "codium", "slack", "Discord", "spotify", "mpv", "vlc", "haruna", "ffplay", "obs", "gst-launch-1.0", "zed-editor", "wezterm-gui", "rio" };
+    static const char *const not_engines[] = { "GTK", "mesa zink", "ANGLE", "Chromium", "Skia", "libplacebo" };
+    char path[4096];
+    const char *id = getenv("SteamAppId"), *app = who ? who->pApplicationName : NULL, *engine = who ? who->pEngineName : NULL;
+    ssize_t n = readlink("/proc/self/exe", path, sizeof path - 1);
+    path[n > 0 ? n : 0] = 0;
+    const char *base = strrchr(path, '/') ? strrchr(path, '/') + 1 : path;
+    if (!strncmp(base, "wine", 4) && app && *app) base = app;  /* DXVK and VKD3D give the Windows program's name */
+    snprintf(label, sizeof label, "%.200s", base);
+    for (char *c = label; *c; c++) if ((unsigned char)*c < 32) *c = ' ';
+    snprintf(exe, sizeof exe, "exe:%.200s", label);
+    if (id && *id && strcmp(id, "0")) snprintf(steam, sizeof steam, "steam:%.40s", id);
+    for (size_t i = 0; i < sizeof not_games / sizeof *not_games; i++) if (!strcmp(base, not_games[i])) desktop = 1;
+    for (size_t i = 0; engine && i < sizeof not_engines / sizeof *not_engines; i++) if (!strncmp(engine, not_engines[i], strlen(not_engines[i]))) desktop = 1;
+    if (app && !strncmp(app, "Chromium", 8)) desktop = 1;
 }
 
-/* frames a second, of the game and shown, for the window: a small file in the runtime folder; FEATHER_LOG=1: on stderr too */
+static int conf_path(char *path, size_t size)
+{
+    const char *dir = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
+    if (dir && *dir) return snprintf(path, size, "%s/feather/layer.conf", dir) < (int)size;
+    return home && snprintf(path, size, "%s/.config/feather/layer.conf", home) < (int)size;
+}
+
+static struct choice choose(void)
+{
+    const char *app = getenv("FEATHER_APP"), *m = getenv("FEATHER_MULT"), *l = getenv("FEATHER_LIMIT"), *off = getenv("FEATHER_OFF"), *on = getenv("FEATHER");
+    struct choice c = { on && *on, 2, 0 }, r;
+    char path[1024], line[512];
+    int best = 0, at;
+    if (off && *off) return (struct choice){ 0, 1, 0 };
+    if (m && *m) {
+        c.mult = atoi(m); c.limit = l ? atoi(l) : 0;
+        if (c.mult < 0 || c.mult > 8) c.mult = 2;
+        if (c.limit < 0 || c.limit > 1000) c.limit = 0;
+        return c;
+    }
+    FILE *f = conf_path(path, sizeof path) ? fopen(path, "r") : NULL;
+    if (!f) return c;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\n")] = 0;
+        at = 0;
+        if (sscanf(line, "%d %d %d %n", &r.on, &r.mult, &r.limit, &at) != 3 || !at || r.mult < 0 || r.mult > 8 || r.limit < 0 || r.limit > 1000) continue;
+        const char *key = line + at;
+        int rank = !strcmp(key, exe) ? 4 : *steam && !strcmp(key, steam) ? 3 : app && *app && !strcmp(key, app) ? 2 : !strcmp(key, "*") && !desktop && r.on ? 1 : 0;
+        if (rank > best) { best = rank; c = r; snprintf(chosen, sizeof chosen, "%.250s", key); }
+    }
+    fclose(f);
+    return c;
+}
+
+static void settings(struct sc *s, double t)
+{
+    char path[1024];
+    struct stat st;
+    if (s->looked > 0 && t - s->looked < 0.5) return;
+    int first = !(s->looked > 0);
+    s->looked = t;
+    if (!conf_path(path, sizeof path) || stat(path, &st) != 0) memset(&st, 0, sizeof st);
+    if (!first && st.st_mtim.tv_sec == s->conf.tv_sec && st.st_mtim.tv_nsec == s->conf.tv_nsec) return;
+    s->conf = st.st_mtim;
+    struct choice c = choose();
+    s->mult = c.on ? c.mult : 1;
+    s->limit = c.on ? c.limit : 0;
+}
+
+/* frames a second, of the game and shown, for the window: a small file for each program in a folder that is there only while the window is open. In ~/.cache, as Steam's container
+ * hides the runtime folder. FEATHER_LOG=1: on stderr too */
+static int fps_path(char *path, size_t size)
+{
+    const char *dir = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
+    if (dir && *dir) return snprintf(path, size, "%s/feather/fps/%d", dir, (int)getpid()) < (int)size;
+    return home && snprintf(path, size, "%s/.cache/feather/fps/%d", home, (int)getpid()) < (int)size;
+}
+
 static void stats(struct sc *s, double t)
 {
     double d = t - s->since;
-    char path[512];
-    const char *dir = getenv("XDG_RUNTIME_DIR");
+    char path[1024];
     if (d < 1) return;
     pthread_mutex_lock(&s->m);
     int in = s->in, out = s->out;
@@ -112,10 +177,8 @@ static void stats(struct sc *s, double t)
     pthread_mutex_unlock(&s->m);
     s->since = t;
     if (getenv("FEATHER_LOG")) LOG("%.0f -> %.0f fps", in / d, out / d);
-    if (!dir) return;
-    snprintf(path, sizeof path, "%s/feather-fps", dir);
-    FILE *f = fopen(path, "w");
-    if (f) { fprintf(f, "%.0f %.0f\n", in / d, out / d); fclose(f); }
+    FILE *f = fps_path(path, sizeof path) ? fopen(path, "w") : NULL;
+    if (f) { fprintf(f, "%.0f %.0f\n%s\n%s\n", in / d, out / d, chosen, label); fclose(f); }
 }
 
 static void barrier(struct dev *d, VkCommandBuffer cmd, VkImage img, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags ss, VkAccessFlags sa, VkPipelineStageFlags ds, VkAccessFlags da)
@@ -248,6 +311,7 @@ static void stop(struct sc *s)
 static void sc_free(struct sc *s)
 {
     struct dev *d = s->d;
+    char path[1024];
     stop(s);
     pthread_mutex_lock(&d->q);
     d->QueueWaitIdle(d->queue);
@@ -255,6 +319,7 @@ static void sc_free(struct sc *s)
     pthread_mutex_lock(&lists);
     for (struct sc **p = &scs; *p; p = &(*p)->next) if (*p == s) { *p = s->next; break; }
     pthread_mutex_unlock(&lists);
+    if (fps_path(path, sizeof path)) unlink(path);
     feather_vk_destroy(s->f);
     for (uint32_t i = 0; i < IMAGES; i++) {
         if (s->p[i].view) d->DestroyImageView(d->h, s->p[i].view, NULL);
@@ -377,9 +442,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL l_CreateSwapchainKHR(VkDevice dv, const Vk
     pthread_mutex_init(&s->m, NULL);
     pthread_cond_init(&s->c, &ca);
     pthread_condattr_destroy(&ca);
-    const char *m = getenv("FEATHER_MULT");
-    s->mult = m ? atoi(m) : 2;
-    if ((m = getenv("FEATHER_LIMIT"))) s->limit = atoi(m);
+    settings(s, now_s());
     s->fifo = ci->presentMode == VK_PRESENT_MODE_FIFO_KHR || ci->presentMode == VK_PRESENT_MODE_FIFO_RELAXED_KHR;
     s->d = d; s->w = ci->imageExtent.width; s->ht = ci->imageExtent.height; s->fmt = f; s->vsync = 1.0 / 60;
     s->n = ci->minImageCount + HELD - 1;
@@ -550,13 +613,19 @@ static VKAPI_ATTR VkResult VKAPI_CALL l_CreateInstance(const VkInstanceCreateInf
     VkInstanceCreateInfo mine = *ci;
     VkApplicationInfo ai = { .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO };
     if (ci->pApplicationInfo) ai = *ci->pApplicationInfo;
+    pthread_mutex_lock(&lists);
+    who = ci->pApplicationInfo;
+    pthread_once(&once, find_out);
+    who = NULL;
+    int on = choose().on;
+    pthread_mutex_unlock(&lists);
     if (ai.apiVersion < VK_API_VERSION_1_3) ai.apiVersion = VK_API_VERSION_1_3;  /* Feather's passes need it */
-    mine.pApplicationInfo = &ai;
+    if (on) mine.pApplicationInfo = &ai;
     VkResult r = ((PFN_vkCreateInstance)gipa(NULL, "vkCreateInstance"))(&mine, al, out);
     if (r != VK_SUCCESS) return r;
     struct inst *i = calloc(1, sizeof *i);
     if (!i) return VK_ERROR_OUT_OF_HOST_MEMORY;
-    i->h = *out; i->gipa = gipa;
+    i->h = *out; i->gipa = gipa; i->on = on;
     i->destroy = (PFN_vkDestroyInstance)gipa(*out, "vkDestroyInstance");
     pthread_mutex_lock(&lists);
     i->next = insts; insts = i;
@@ -603,7 +672,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL l_CreateDevice(VkPhysicalDevice phys, cons
     VkPhysicalDeviceDynamicRenderingFeatures has = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES }, add = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES, .dynamicRendering = VK_TRUE };
     VkPhysicalDeviceFeatures2 f2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &has };
     int able = 0;
-    if (family != UINT32_MAX && pp.apiVersion >= VK_API_VERSION_1_3 && features) { features(phys, &f2); able = has.dynamicRendering; }
+    if (in->on && family != UINT32_MAX && pp.apiVersion >= VK_API_VERSION_1_3 && features) { features(phys, &f2); able = has.dynamicRendering; }
     VkDeviceCreateInfo mine = *ci;
     VkBool32 *flag = NULL, before = VK_FALSE;
     if (able) {
@@ -626,7 +695,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL l_CreateDevice(VkPhysicalDevice phys, cons
     d->loader = data ? data->u.pfnSetDeviceLoaderData : NULL;
     d->able = able && d->loader && d->CreateSwapchainKHR && d->QueuePresentKHR;
     if (d->able) { d->GetDeviceQueue(d->h, family, 0, &d->queue); d->loader(d->h, d->queue); }
-    else LOG("no Feather on %s: it needs Vulkan 1.3 with dynamic rendering", pp.deviceName);
+    else if (in->on) LOG("no Feather on %s: it needs Vulkan 1.3 with dynamic rendering", pp.deviceName);
     pthread_mutex_lock(&lists);
     d->next = devs; devs = d;
     pthread_mutex_unlock(&lists);
@@ -658,14 +727,16 @@ static PFN_vkVoidFunction device_func(const char *name)
 static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL l_GetDeviceProcAddr(VkDevice dv, const char *name)
 {
     struct dev *d = dev_of(dv);
-    PFN_vkVoidFunction next = d ? d->gdpa(dv, name) : NULL, mine = device_func(name);
+    IS(GetDeviceProcAddr); IS(DestroyDevice);
+    PFN_vkVoidFunction next = d ? d->gdpa(dv, name) : NULL, mine = d && d->in->on ? device_func(name) : NULL;
     return next && mine ? mine : next;  /* what the driver has not, the game does not see */
 }
 static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL l_GetInstanceProcAddr(VkInstance in, const char *name)
 {
     IS(GetInstanceProcAddr); IS(CreateInstance); IS(DestroyInstance); IS(CreateDevice);
+    IS(GetDeviceProcAddr); IS(DestroyDevice);
     struct inst *i = in ? inst_of(in) : NULL;
-    PFN_vkVoidFunction next = i ? i->gipa(in, name) : NULL, mine = device_func(name);
+    PFN_vkVoidFunction next = i ? i->gipa(in, name) : NULL, mine = i && i->on ? device_func(name) : NULL;
     return next && mine ? mine : next;
 }
 
